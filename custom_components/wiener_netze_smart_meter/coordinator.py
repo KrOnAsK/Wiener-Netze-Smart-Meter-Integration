@@ -15,6 +15,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfEnergy
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util.unit_conversion import EnergyConverter
 from wiener_netze_smart_meter_api import WNAPIClient
 from wiener_netze_smart_meter_api.exceptions import WNAPIAuthenticationError
 
@@ -69,7 +70,10 @@ class WNSmartMeterCoordinator(DataUpdateCoordinator[dict[str, MeterReading]]):
             raise UpdateFailed(f"Authentication failed: {err}") from err
 
         for zaehlpunkt in readings:
-            await self._import_hourly_statistics(zaehlpunkt)
+            try:
+                await self._import_hourly_statistics(zaehlpunkt)
+            except Exception:  # noqa: BLE001
+                _LOGGER.exception("Energy import failed for %s", zaehlpunkt)
             await self._import_cost_statistics(zaehlpunkt)
         return readings
 
@@ -98,6 +102,7 @@ class WNSmartMeterCoordinator(DataUpdateCoordinator[dict[str, MeterReading]]):
             name=f"Smart meter {zaehlpunkt[-6:]} hourly energy",
             source=DOMAIN,
             statistic_id=f"{DOMAIN}:{zaehlpunkt.lower()}_hourly_energy",
+            unit_class=EnergyConverter.UNIT_CLASS,
             unit_of_measurement=UnitOfEnergy.WATT_HOUR,
         )
 
@@ -108,6 +113,7 @@ class WNSmartMeterCoordinator(DataUpdateCoordinator[dict[str, MeterReading]]):
             name=f"Smart meter {zaehlpunkt[-6:]} hourly cost",
             source=DOMAIN,
             statistic_id=f"{DOMAIN}:{zaehlpunkt.lower()}_hourly_cost",
+            unit_class=None,  # currencies have no unit converter
             unit_of_measurement=COST_CURRENCY,
         )
 
